@@ -94,7 +94,7 @@ html.dk #wipeBox,html.dk #warn{background:#4a2420}html.dk #kS [aria-pressed=true
 #home{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(16px + env(safe-area-inset-top));width:72px;height:72px}#home svg{width:38px}
 #mid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:clamp(22px,7vw,70px)}
 #pp{width:112px;height:112px}#pp svg{width:58px}#mid .s{width:74px;height:74px}#mid .s svg{width:36px}
-#play.tap #mid{display:none}
+#play.tap #mid{display:none}#play.gd #bar{display:none}#play.gd.go #ring{display:none}
 #bar{position:absolute;left:24px;right:24px;bottom:calc(14px + env(safe-area-inset-bottom));height:44px;display:flex;align-items:center;cursor:pointer}
 #bar div{width:100%;height:16px;border-radius:8px;background:rgba(255,255,255,.45);overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--red);border-radius:8px}
 #endS{background:var(--teal);color:#fff;z-index:12}
@@ -175,8 +175,8 @@ details{margin-top:12px;border-top:2px solid var(--line);padding-top:8px}summary
     <p>Vai aparecer: <b id="kP"></b></p><b>Tema</b><div id="kT"></div>
     <b style="display:block;margin-top:16px">Aparência da tela</b><div id="kD"><button data-d="0">☀️ Claro</button><button data-d="1">🌙 Escuro</button></div></section>
   <section><h2>Adicionar vídeos</h2>
-    <label for="links">Cole um ou vários links do YouTube, um por linha.</label>
-    <textarea id="links" placeholder="https://youtu.be/..." autocapitalize="off" spellcheck="false"></textarea>
+    <label for="links">Cole um ou vários links do YouTube ou do Google Drive, um por linha. No Drive, o vídeo precisa estar compartilhado como "Qualquer pessoa com o link".</label>
+    <textarea id="links" placeholder="https://youtu.be/...&#10;https://drive.google.com/file/d/..." autocapitalize="off" spellcheck="false"></textarea>
     <label for="addG" style="display:block;font-weight:700">Colocar no grupo</label><select id="addG" style="margin:4px 0 12px"></select>
     <div class="row"><button class="main" id="add">Adicionar links</button><button id="pick">Escolher vídeo do aparelho</button><input type="file" id="file" accept="video/*" multiple hidden></div>
     <p id="addMsg" role="status"></p></section>
@@ -301,7 +301,7 @@ if(S.kid===null){const n=(S.name||'').trim(),m=n.match(/^tv\S*\s+d([oa])\s+(.+)$
 /* ---- telas ---- */
 let view='';
 function show(v){view=v;for(const i of['kid','play','adm'])$(i).hidden=i!==v;for(const i of['endS','badS','sleep','pin'])$(i).hidden=true}
-const thumb=v=>v.k==='yt'?`https://i.ytimg.com/vi/${v.r}/hqdefault.jpg`:v.th||'';
+const thumb=v=>v.k==='yt'?`https://i.ytimg.com/vi/${v.r}/hqdefault.jpg`:v.k==='gd'?`https://drive.google.com/thumbnail?id=${v.r}&sz=w640`:v.th||'';
 const bg=v=>thumb(v)?`background-image:url('${esc(thumb(v))}')`:'';
 function kid(){stop();show('kid');dress();const t=theme();
   const A=S.v.filter(v=>v.on),C=S.g.filter(g=>A.some(v=>v.g===g.id)),lone=A.some(v=>!gOf(v.g));
@@ -339,6 +339,14 @@ async function start(v,t,alt){if(!v)return kid();stop();cur=v;test=!!t;const my=
         onStateChange:e=>{if(my!==tok)return;if(e.data===1){clearTimeout(tapT);$('play').classList.remove('tap');if(v.err){delete v.err;save()}state(true)}else if(e.data===2)state(false);else if(e.data===0)fin()},
         onError:e=>{if(my!==tok)return;if(!alt&&![100,153].includes(e.data))setTimeout(()=>my===tok&&start(v,t,true));else bad(e.data)}}});
     P={play:()=>y.playVideo(),pause:()=>y.pauseVideo(),t:()=>y.getCurrentTime?.()||0,d:()=>y.getDuration?.()||0,seek:s=>y.seekTo(s,true),on:()=>y.getPlayerState?.()===1,kill:()=>{try{y.destroy()}catch(e){}}};
+  }else if(v.k==='gd'){
+    const m=document.createElement('video');let ok=false;m.playsInline=true;m.disablePictureInPicture=true;m.preload='auto';
+    const fb=()=>{if(my!==tok||ok)return;clearTimeout(tm);m.onerror=m.onpause=m.onplaying=m.onended=null;m.removeAttribute('src');m.load();m.remove();gdFrame(v,my)};
+    const tm=setTimeout(fb,12000);m.onloadeddata=()=>{ok=true;clearTimeout(tm);if(v.err){delete v.err;save()}};m.onerror=fb;
+    m.onplaying=()=>my===tok&&state(true);m.onpause=()=>my===tok&&!m.ended&&state(false);m.onended=()=>my===tok&&fin();
+    m.src=`https://drive.usercontent.google.com/download?id=${v.r}&export=download&confirm=t`;$('stage').append(m);
+    P={play:()=>m.play().catch(()=>my===tok&&m.isConnected&&state(false)),pause:()=>m.pause(),t:()=>m.currentTime,d:()=>m.duration||0,seek:s=>m.currentTime=s,on:()=>!m.paused&&!m.ended,kill:()=>{clearTimeout(tm);m.onerror=m.onpause=null;m.pause();m.removeAttribute('src');m.load()}};
+    P.play();
   }else{
     let f;try{f=await idb('readonly',s=>s.get(v.r))}catch(e){}
     if(my!==tok)return;if(!f)return bad('file');
@@ -346,6 +354,10 @@ async function start(v,t,alt){if(!v)return kid();stop();cur=v;test=!!t;const my=
     m.onplaying=()=>my===tok&&state(true);m.onpause=()=>my===tok&&!m.ended&&state(false);m.onended=()=>my===tok&&fin();m.onerror=()=>my===tok&&bad('file');
     P={play:()=>m.play().catch(()=>state(false)),pause:()=>m.pause(),t:()=>m.currentTime,d:()=>m.duration||0,seek:s=>m.currentTime=s,on:()=>!m.paused&&!m.ended,kill:()=>{m.onerror=m.onpause=null;m.pause();m.removeAttribute('src');m.load();URL.revokeObjectURL(u)}};
     P.play()}}
+function gdFrame(v,my){const f=document.createElement('iframe');f.src=`https://drive.google.com/file/d/${v.r}/preview`;f.allow='autoplay';f.tabIndex=-1;
+  $('stage').append(f);$('play').classList.add('tap','gd');state(true);
+  const go=()=>{if(my===tok)$('play').classList.add('go')};window.addEventListener('blur',go,{once:true});setTimeout(go,10000);
+  P={play(){},pause(){},t:()=>0,d:()=>0,seek(){},on:()=>true,kill:()=>window.removeEventListener('blur',go)}}
 function stop(){tok++;clearTimeout(tapT);P?.kill();P=null;$('stage').innerHTML='';try{wake?.release()}catch(e){}wake=null;save()}
 function state(on){$('play').classList.toggle('paused',!on);icon(on);wakeUp()}
 const icon=on=>$('pp').querySelector('path').setAttribute('d',on?PAUSE:PLAY);
@@ -415,20 +427,22 @@ $('list').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;co
   save();list()};
 $('list').onchange=e=>{const v=S.v.find(v=>v.id===e.target.closest('.it').dataset.id);if(e.target.tagName==='SELECT'){v.g=e.target.value;save();return list()}v.t=e.target.value.trim()||'Vídeo sem nome';save()};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const gdId=u=>(u.match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?(?:[^\s]*&)?id=|uc\?(?:[^\s]*&)?id=)([\w-]{20,})/i)||u.match(/drive\.usercontent\.google\.com\/[^\s]*[?&]id=([\w-]{20,})/i)||[])[1];
 const ytId=u=>(u.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:shorts\/|live\/|embed\/|v\/|watch\?(?:[^\s]*&)?v=))([\w-]{11})(?![\w-])/i)||[])[1];
 async function title(id){const u=encodeURIComponent('https://www.youtube.com/watch?v='+id);
   for(const a of['https://www.youtube.com/oembed?format=json&url=','https://noembed.com/embed?url='])try{const r=await fetch(a+u,{signal:AbortSignal.timeout(6000)});const t=r.ok&&(await r.json()).title;if(t)return t}catch(e){}
   return''}
 $('add').onclick=async()=>{const lines=$('links').value.split(/\n|\s+(?=https?:)/).map(s=>s.trim()).filter(Boolean);
-  let n=0,dup=0,pend='',grp=$('addG').value;const badL=[],fresh=[],autoG=new Set();
+  let n=0,dup=0,gdn=0,pend='',grp=$('addG').value;const badL=[],fresh=[],autoG=new Set();
   for(const l of lines){if(/^#/.test(l)){const nm=l.replace(/^#+\s*/,'').slice(0,18);if(!nm)continue;let g=named(nm);if(!g){g={id:'g'+uid(),n:nm,i:'estrela'};S.g.push(g)}grp=g.id;continue}
-    const id=ytId(l);
+    const id=ytId(l),gid=!id&&gdId(l);
+    if(gid){if(S.v.some(v=>v.r===gid)){dup++;pend='';continue}if(!pend)gdn++;const v={id:uid(),k:'gd',r:gid,t:pend||'Vídeo do Drive',on:true};v.g=grp==='?'?guess(v):grp;pend='';S.v.push(v);n++;continue}
     if(!id){if(/\|\s*$/.test(l)){pend=l.replace(/\s*\|\s*$/,'');continue}badL.push(l);pend='';continue}
     if(S.v.some(v=>v.r===id)){dup++;pend='';continue}
     const v={id:uid(),k:'yt',r:id,t:pend||'Vídeo sem nome',on:true};v.g=grp==='?'?guess(v):grp;if(!pend){fresh.push(v);if(grp==='?')autoG.add(v)}pend='';S.v.push(v);n++}
   const ok=save();$('links').value=badL.join('\n');
-  const msg=[];if(n)msg.push(n===1?'1 vídeo adicionado.':n+' vídeos adicionados.');if(dup)msg.push(dup===1?'1 já estava na lista.':dup+' já estavam na lista.');
-  if(badL.length)msg.push(badL.some(l=>/list=/.test(l))?'Link de playlist não serve: cole o link de cada vídeo.':'Não reconheci o que ficou na caixa como link de vídeo do YouTube.');
+  const msg=[];if(n)msg.push(n===1?'1 vídeo adicionado.':n+' vídeos adicionados.');if(gdn)msg.push('Vídeos do Drive entram com o nome "Vídeo do Drive": troque o nome na lista abaixo (ou cole no formato Nome | link).');if(dup)msg.push(dup===1?'1 já estava na lista.':dup+' já estavam na lista.');
+  if(badL.length)msg.push(badL.some(l=>/list=/.test(l))?'Link de playlist não serve: cole o link de cada vídeo.':(badL.some(l=>/drive\.google\.com\/drive\/folders/.test(l))?'Link de pasta do Drive não serve: copie o link de cada vídeo.':'Não reconheci o que ficou na caixa como link de vídeo do YouTube ou do Drive.'));
   if(!lines.length)msg.push('Cole um link primeiro.');if(!ok)msg.push('O navegador não deixou salvar a lista.');
   $('addMsg').textContent=msg.join('\n');list();navigator.storage?.persist?.();
   await Promise.all(fresh.map(async v=>{const t=await title(v.r);if(t&&v.t==='Vídeo sem nome'){v.t=t;if(!v.g&&autoG.has(v))v.g=guess(v)}}));save();if(fresh.length&&view==='adm'&&!$('list').contains(document.activeElement))list()};
@@ -448,7 +462,7 @@ $('cAuto').onchange=e=>{S.auto=e.target.checked;save()};
 $('plus').onclick=()=>{roll();if(S.lim)S.extra=Math.max(S.extra,Math.ceil(S.used/60)-S.lim,0)+15;S.until=Date.now()+9e5;save();used();$('cfgMsg').textContent='Mais 15 minutos liberados.'};
 $('zero').onclick=()=>{S.used=0;S.extra=0;S.until=0;save();used();$('cfgMsg').textContent='Contagem de hoje zerada.'};
 $('chPin').onclick=()=>askPin('new',()=>{$('cfgMsg').textContent='PIN trocado.'});
-$('copy').onclick=async()=>{const L=S.v.filter(v=>v.k==='yt'),ln=v=>`${v.t.replace(/[|\n]/g,' ').replace(/^#+/,'')} | https://youtu.be/${v.r}`,t=[...L.filter(v=>!gOf(v.g)).map(ln),...S.g.flatMap(g=>{const G=L.filter(v=>v.g===g.id);return G.length?['# '+g.n,...G.map(ln)]:[]})].join('\n');if(!L.length)return $('cfgMsg').textContent='Não há links na lista.';
+$('copy').onclick=async()=>{const L=S.v.filter(v=>v.k==='yt'||v.k==='gd'),ln=v=>`${v.t.replace(/[|\n]/g,' ').replace(/^#+/,'')} | ${v.k==='gd'?'https://drive.google.com/file/d/'+v.r+'/view':'https://youtu.be/'+v.r}`,t=[...L.filter(v=>!gOf(v.g)).map(ln),...S.g.flatMap(g=>{const G=L.filter(v=>v.g===g.id);return G.length?['# '+g.n,...G.map(ln)]:[]})].join('\n');if(!L.length)return $('cfgMsg').textContent='Não há links na lista.';
   try{await navigator.clipboard.writeText(t);$('cfgMsg').textContent='Lista copiada. Cole na caixa de links do outro aparelho.'}catch(e){$('links').value=t;$('links').scrollIntoView();$('links').select();$('addMsg').textContent='Copie o texto da caixa acima.'}};
 $('wipe').onclick=()=>{$('wipeBox').hidden=false;$('wipeBox').scrollIntoView({block:'nearest'})};
 $('wipeBox').onclick=e=>{const w=e.target.dataset.w;if(!w)return;$('wipeBox').hidden=true;if(w==='no')return;
